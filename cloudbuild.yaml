@@ -1,0 +1,71 @@
+steps:
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: prepare-env
+    entrypoint: bash
+    args:
+      - '-c'
+      - |-
+        set -euo pipefail
+        if [[ -z "${_SECRET_NAME}" ]]; then
+          echo "No _SECRET_NAME configured; building without .env.production"
+          exit 0
+        fi
+
+        gcloud secrets versions access "${_SECRET_VERSION}" --secret="${_SECRET_NAME}" | base64 -d > .env.production
+        echo ".env.production prepared for frontend build"
+  - name: gcr.io/cloud-builders/docker
+    id: build
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        if [[ "${_ENV_SUFFIX}" == "development" ]]; then
+        docker build \
+          --cache-from ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_IMG_TAG} \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          -t ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_IMG_TAG} .
+        else
+          echo "Skipping step - environment ${_ENV_SUFFIX} not in allowed list: development"
+          exit 0
+        fi
+    waitFor:
+      - prepare-env
+  - name: gcr.io/cloud-builders/docker
+    id: push
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        if [[ "${_ENV_SUFFIX}" == "development" ]]; then
+        docker push ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_IMG_TAG}
+        else
+          echo "Skipping step - environment ${_ENV_SUFFIX} not in allowed list: development"
+          exit 0
+        fi
+  - name: gcr.io/cloud-builders/docker
+    id: push-bootstrap-tag
+    entrypoint: bash
+    args:
+      - '-c'
+      - |-
+        set -euo pipefail
+        MAIN="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_DEST_IMG_TAG_PREFIX}${_IMG_TAG}"
+        BOOT="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_DEST_IMG_TAG_PREFIX}bootstrap"
+        echo "Tagging bootstrap image: $BOOT"
+        docker tag "$MAIN" "$BOOT"
+        docker push "$BOOT"
+        echo "Bootstrap image pushed successfully."
+    waitFor:
+      - push
+timeout: 1800s
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+  diskSizeGb: 100
+images:
+  - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_DEST_IMG_TAG_PREFIX}bootstrap
+substitutions:
+  _SECRET_NAME: ''
+  _SECRET_VERSION: latest
