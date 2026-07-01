@@ -53,9 +53,9 @@ steps:
         set -euo pipefail
         MAIN="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_DEST_IMG_TAG_PREFIX}${_IMG_TAG}"
         BOOT="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_ARTIFACT_REGISTRY_REPO}/${_SERVICE_BASE_NAME}-${_ENV_SUFFIX}:${_DEST_IMG_TAG_PREFIX}bootstrap"
-        echo "Tagging bootstrap image: $BOOT"
-        docker tag "$MAIN" "$BOOT"
-        docker push "$BOOT"
+        echo "Tagging bootstrap image: $$BOOT"
+        docker tag "$$MAIN" "$$BOOT"
+        docker push "$$BOOT"
         echo "Bootstrap image pushed successfully."
     waitFor:
       - push
